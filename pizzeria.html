@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pizzeria : commandes</title>
+<style>
+body{margin:0;background:#F4F1EC;color:#1c1c1c;font:17px system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:20px}
+input{box-sizing:border-box;width:100%;padding:12px;margin-top:10px;font:inherit;border:1px solid #888;border-radius:10px}
+button{width:100%;margin-top:10px;padding:14px;border:0;border-radius:12px;background:#B3261E;color:#fff;font:700 17px system-ui}
+article{background:#fff;border-radius:14px;padding:16px;margin-top:12px;white-space:pre-line}
+</style>
+</head>
+<body>
+<main>
+<h1>Commandes</h1>
+<form id="f">
+<input id="email" type="email" placeholder="E-mail" required>
+<input id="mdp" type="password" placeholder="Mot de passe" required>
+<button>Se connecter</button>
+</form>
+<p id="msg" role="status"></p>
+<div id="liste"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db = supabase.createClient("https://ribfcxqeijmegzyippbt.supabase.co", "sb_publishable_KYGUKOSwMK9zB0Mycvenlg_VHLzW47p");
+const $ = id => document.getElementById(id);
+const SUITE = { nouvelle: [["Accepter","acceptee"],["Refuser","refusee"]], acceptee: [["Commande prête","prete"]], prete: [] };
+let minuteur;
+
+async function charger() {
+  const { data, error } = await db.from("commandes").select("*")
+    .in("statut", Object.keys(SUITE)).order("cree_le");
+  if (error) return $("msg").textContent = "Impossible de charger les commandes. Vérifiez la connexion.";
+  $("msg").textContent = data.length ? "" : "Aucune commande pour le moment.";
+  $("liste").replaceChildren(...data.map(c => {
+    const a = document.createElement("article");
+    a.textContent = `Commande n° ${c.id} (${c.statut === "nouvelle" ? "nouvelle" : c.statut === "acceptee" ? "en préparation" : "prête"})
+${c.articles}
+Total : ${c.total} DT
+${c.nom}, ${c.telephone}
+${c.adresse}`;
+    for (const [texte, statut] of SUITE[c.statut]) {
+      const b = document.createElement("button");
+      b.textContent = texte;
+      b.onclick = async () => {
+        b.disabled = true;
+        const { error } = await db.from("commandes").update({ statut }).eq("id", c.id);
+        if (error) { b.disabled = false; return $("msg").textContent = "Le changement n’a pas été enregistré."; }
+        charger();
+      };
+      a.append(b);
+    }
+    return a;
+  }));
+}
+function ouvrir() {
+  $("f").hidden = true;
+  charger();
+  clearInterval(minuteur);
+  minuteur = setInterval(charger, 15000);
+}
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("mdp").value });
+  if (error) return $("msg").textContent = "Connexion refusée. Vérifiez l’e-mail et le mot de passe.";
+  ouvrir();
+};
+db.auth.getSession().then(({ data }) => data.session && ouvrir());
+</script>
+</body>
+</html>
