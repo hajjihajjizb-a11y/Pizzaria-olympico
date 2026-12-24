@@ -74,11 +74,17 @@ async function charger() {
   }));
 }
 async function reduire(fichier) {
-  const img = await createImageBitmap(fichier);
-  const k = Math.min(1, 800 / Math.max(img.width, img.height));
-  const c = el("canvas"); c.width = img.width * k; c.height = img.height * k;
-  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-  return new Promise(ok => c.toBlob(ok, "image/jpeg", 0.8));
+  try {
+    const octets = await fichier.arrayBuffer();
+    const copie = new Blob([octets], { type: fichier.type || "image/jpeg" });
+    try {
+      const img = await createImageBitmap(copie);
+      const k = Math.min(1, 800 / Math.max(img.width, img.height));
+      const c = el("canvas"); c.width = img.width * k; c.height = img.height * k;
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      return await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.8));
+    } catch { return copie; }
+  } catch { throw new Error("le téléphone ne permet pas de lire ce fichier"); }
 }
 function ouvrir() { $("login").hidden = true; $("ajout").hidden = false; charger(); }
 $("login").onsubmit = async e => {
@@ -93,7 +99,8 @@ $("ajout").onsubmit = async e => {
   b.disabled = true; dire("Envoi en cours…");
   try {
     const chemin = Date.now() + ".jpg";
-    const envoi = await db.storage.from("photos").upload(chemin, await reduire($("photo").files[0]), { contentType: "image/jpeg" });
+    const image = await reduire($("photo").files[0]);
+    const envoi = await db.storage.from("photos").upload(chemin, image, { contentType: image.type });
     if (envoi.error) throw envoi.error;
     const r = await db.from("produits").insert({ nom: $("nom").value, description: $("desc").value, prix: +$("prix").value,
       photo: db.storage.from("photos").getPublicUrl(chemin).data.publicUrl });
