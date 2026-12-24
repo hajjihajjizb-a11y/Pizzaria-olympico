@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mon menu</title>
+<style>
+body{margin:0;background:#FFF8F2;color:#1c1c1c;font:17px system-ui,sans-serif}
+header{background:#F26A1B;color:#fff;padding:26px 20px;border-radius:0 0 24px 24px;text-align:center}
+h1{margin:0}
+main{max-width:440px;margin:auto;padding:16px}
+article{display:flex;gap:12px;align-items:center;background:#fff;border-radius:16px;padding:10px;margin-top:12px;box-shadow:0 2px 8px #0001}
+article img{width:84px;height:84px;object-fit:cover;border-radius:12px;background:#eee}
+.t{flex:1;min-width:0}
+.t small{display:block;color:#666}
+.t b{display:block;color:#C24E08}
+input,textarea{box-sizing:border-box;width:100%;padding:12px;margin-top:8px;font:inherit;border:1px solid #888;border-radius:10px;background:#fff}
+button{border:0;border-radius:12px;background:#C24E08;color:#fff;font:700 18px system-ui;padding:8px 14px}
+form>button{width:100%;margin-top:14px;padding:15px}
+.q{display:flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+<header><h1>Mon menu</h1></header>
+<main>
+<form id="login">
+<input id="email" type="email" placeholder="E-mail" required>
+<input id="mdp" type="password" placeholder="Mot de passe" required>
+<button>Se connecter</button>
+</form>
+<form id="ajout" hidden>
+<label>Photo du produit<input id="photo" type="file" accept="image/*" required></label>
+<input id="nom" placeholder="Désignation (ex. Margherita)" required>
+<input id="desc" placeholder="Ingrédients (facultatif)">
+<input id="prix" type="number" min="0" step="0.1" placeholder="Prix en DT" required>
+<button>Ajouter au menu</button>
+</form>
+<p id="msg" role="status"></p>
+<div id="liste"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db = supabase.createClient("https://ribfcxqeijmegzyippbt.supabase.co", "sb_publishable_KYGUKOSwMK9zB0Mycvenlg_VHLzW47p");
+const $ = id => document.getElementById(id);
+const el = (tag, texte, classe) => { const e = document.createElement(tag); if (texte) e.textContent = texte; if (classe) e.className = classe; return e; };
+function fiche(p) {
+  const a = el("article"), img = el("img"), t = el("div", "", "t");
+  img.alt = p.nom; if (p.photo) img.src = p.photo;
+  t.append(el("strong", p.nom), el("small", p.description), el("b", p.prix + " DT"));
+  a.append(img, t);
+  return [a, t];
+}
+const dire = t => $("msg").textContent = t;
+async function charger() {
+  const { data, error } = await db.from("produits").select("*").order("id");
+  if (error) return dire("Impossible de charger le menu.");
+  $("liste").replaceChildren(...data.map(p => {
+    const [a, t] = fiche(p), prix = el("input"), x = el("button", "Retirer");
+    prix.type = "number"; prix.step = "0.1"; prix.min = "0"; prix.value = p.prix; prix.ariaLabel = "Prix de " + p.nom;
+    prix.onchange = async () => {
+      if (prix.value === "") return;
+      const r = await db.from("produits").update({ prix: +prix.value }).eq("id", p.id);
+      if (r.error) return dire("Prix non enregistré.");
+      dire("Prix enregistré."); charger();
+    };
+    x.onclick = async () => {
+      if (!confirm("Retirer " + p.nom + " ?")) return;
+      const r = await db.from("produits").delete().eq("id", p.id);
+      if (r.error) return dire("Suppression impossible.");
+      charger();
+    };
+    t.append(prix); a.append(x);
+    return a;
+  }));
+}
+async function reduire(fichier) {
+  const img = await createImageBitmap(fichier);
+  const k = Math.min(1, 800 / Math.max(img.width, img.height));
+  const c = el("canvas"); c.width = img.width * k; c.height = img.height * k;
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(ok => c.toBlob(ok, "image/jpeg", 0.8));
+}
+function ouvrir() { $("login").hidden = true; $("ajout").hidden = false; charger(); }
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("mdp").value });
+  if (error) return dire("Connexion refusée.");
+  dire(""); ouvrir();
+};
+$("ajout").onsubmit = async e => {
+  e.preventDefault();
+  const b = e.target.querySelector("button");
+  b.disabled = true; dire("Envoi en cours…");
+  try {
+    const chemin = Date.now() + ".jpg";
+    const envoi = await db.storage.from("photos").upload(chemin, await reduire($("photo").files[0]), { contentType: "image/jpeg" });
+    if (envoi.error) throw envoi.error;
+    const r = await db.from("produits").insert({ nom: $("nom").value, description: $("desc").value, prix: +$("prix").value,
+      photo: db.storage.from("photos").getPublicUrl(chemin).data.publicUrl });
+    if (r.error) throw r.error;
+    e.target.reset(); dire("Produit ajouté."); charger();
+  } catch { dire("Le produit n’a pas été ajouté. Réessayez."); }
+  b.disabled = false;
+};
+db.auth.getSession().then(({ data }) => data.session && ouvrir());
+</script>
+</body>
+</html>
