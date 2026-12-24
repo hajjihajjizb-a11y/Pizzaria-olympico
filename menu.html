@@ -99,7 +99,7 @@ $("ajout").onsubmit = async e => {
       photo: db.storage.from("photos").getPublicUrl(chemin).data.publicUrl });
     if (r.error) throw r.error;
     e.target.reset(); dire("Produit ajouté."); charger();
-  } catch { dire("Le produit n’a pas été ajouté. Réessayez."); }
+  } catch (err) { dire("Produit non ajouté. Erreur : " + (err.message || err)); }
   b.disabled = false;
 };
 db.auth.getSession().then(({ data }) => data.session && ouvrir());
