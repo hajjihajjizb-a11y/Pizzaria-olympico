@@ -3,67 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Commander une pizza</title>
+<title>Pizzaria Olympico</title>
 <style>
-body{margin:0;background:#F4F1EC;color:#1c1c1c;font:17px system-ui,sans-serif}
-main{max-width:440px;margin:auto;padding:20px}
-.p{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #d8d2c8}
-input,select,textarea{box-sizing:border-box;width:100%;padding:12px;font:inherit;border:1px solid #888;border-radius:10px;background:#fff}
-.p select{width:80px}
-label{display:block;margin-top:14px}
-button{width:100%;margin-top:20px;padding:16px;border:0;border-radius:12px;background:#B3261E;color:#fff;font:700 18px system-ui}
+body{margin:0;background:#FFF8F2;color:#1c1c1c;font:17px system-ui,sans-serif}
+header{background:#F26A1B;color:#fff;padding:26px 20px;border-radius:0 0 24px 24px;text-align:center}
+h1{margin:0}
+main{max-width:440px;margin:auto;padding:16px}
+article{display:flex;gap:12px;align-items:center;background:#fff;border-radius:16px;padding:10px;margin-top:12px;box-shadow:0 2px 8px #0001}
+article img{width:84px;height:84px;object-fit:cover;border-radius:12px;background:#eee}
+.t{flex:1;min-width:0}
+.t small{display:block;color:#666}
+.t b{display:block;color:#C24E08}
+input,textarea{box-sizing:border-box;width:100%;padding:12px;margin-top:8px;font:inherit;border:1px solid #888;border-radius:10px;background:#fff}
+button{border:0;border-radius:12px;background:#C24E08;color:#fff;font:700 18px system-ui;padding:8px 14px}
+form>button{width:100%;margin-top:14px;padding:15px}
+.q{display:flex;gap:6px;align-items:center}
 </style>
 </head>
 <body>
+<header><h1>Pizzaria Olympico</h1>Commandez, on vous livre</header>
 <main>
-<h1>Commander une pizza</h1>
+<div id="menu">Chargement du menu…</div>
 <form id="f">
-<div id="menu"></div>
 <p><strong>Total : <span id="total">0</span> DT</strong> (en espèces à la livraison)</p>
-<label>Nom<input name="nom" required></label>
-<label>Téléphone<input name="telephone" type="tel" required></label>
-<label>Adresse de livraison<textarea name="adresse" required></textarea></label>
+<input name="nom" placeholder="Nom" required>
+<input name="telephone" type="tel" placeholder="Téléphone" required>
+<textarea name="adresse" placeholder="Adresse de livraison" required></textarea>
 <button>Envoyer la commande</button>
 <p id="msg" role="status"></p>
 </form>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-// À REMPLACER par vos deux informations Supabase
-const URL_PROJET = "https://ribfcxqeijmegzyippbt.supabase.co";
-const CLE = "sb_publishable_KYGUKOSwMK9zB0Mycvenlg_VHLzW47p";
-
-// Menu d'exemple : noms et prix (DT) à remplacer
-const MENU = [["Margherita",12],["Thon",15],["Quatre fromages",18],["Poulet",17]];
-
+const db = supabase.createClient("https://ribfcxqeijmegzyippbt.supabase.co", "sb_publishable_KYGUKOSwMK9zB0Mycvenlg_VHLzW47p");
 const $ = id => document.getElementById(id);
-$("menu").innerHTML = MENU.map(([n,p]) =>
-  `<div class="p"><span>${n}, ${p} DT</span><select aria-label="Quantité ${n}">${[0,1,2,3,4,5].map(q=>`<option>${q}</option>`).join("")}</select></div>`).join("");
-const choix = () => [...document.querySelectorAll("#menu select")]
-  .map((s,i) => ({q:+s.value, n:MENU[i][0], p:MENU[i][1]})).filter(x => x.q);
-const total = () => choix().reduce((t,x) => t + x.q*x.p, 0);
-$("menu").onchange = () => $("total").textContent = total();
-
+const el = (tag, texte, classe) => { const e = document.createElement(tag); if (texte) e.textContent = texte; if (classe) e.className = classe; return e; };
+function fiche(p) {
+  const a = el("article"), img = el("img"), t = el("div", "", "t");
+  img.alt = p.nom; if (p.photo) img.src = p.photo;
+  t.append(el("strong", p.nom), el("small", p.description), el("b", p.prix + " DT"));
+  a.append(img, t);
+  return [a, t];
+}
+let menu = [];
+const choix = () => menu.filter(p => p.q);
+const total = () => choix().reduce((s,p) => s + p.q * p.prix, 0);
+async function charger() {
+  const { data, error } = await db.from("produits").select("*").order("id");
+  if (error) return $("menu").textContent = "Impossible de charger le menu. Réessayez.";
+  menu = data.map(p => ({ ...p, q: 0 }));
+  afficher();
+}
+function afficher() {
+  $("menu").replaceChildren(...menu.map(p => {
+    const [a] = fiche(p), z = el("div", "", "q"), n = el("span", p.q);
+    const bouton = (s, d) => { const b = el("button", s); b.type = "button"; b.ariaLabel = s + " " + p.nom;
+      b.onclick = () => { p.q = Math.max(0, p.q + d); n.textContent = p.q; $("total").textContent = total(); }; return b; };
+    z.append(bouton("−", -1), n, bouton("+", 1));
+    a.append(z);
+    return a;
+  }));
+  if (!menu.length) $("menu").textContent = "Le menu arrive bientôt.";
+  $("total").textContent = total();
+}
 $("f").onsubmit = async e => {
   e.preventDefault();
   const f = e.target, b = f.querySelector("button");
-  if (!choix().length) return $("msg").textContent = "Choisissez au moins une pizza.";
+  if (!choix().length) return $("msg").textContent = "Choisissez au moins un produit.";
   b.disabled = true;
-  $("msg").textContent = "Envoi en cours…";
-  try {
-    const db = supabase.createClient(URL_PROJET, CLE);
-    const { error } = await db.from("commandes").insert({
-      nom: f.nom.value, telephone: f.telephone.value, adresse: f.adresse.value,
-      articles: choix().map(x => `${x.q} ${x.n}`).join(", "), total: total()
-    });
-    if (error) throw error;
-    f.reset(); $("total").textContent = 0;
-    $("msg").textContent = "Commande envoyée. La pizzeria va vous confirmer.";
-  } catch {
-    $("msg").textContent = "La commande n’est pas partie. Réessayez ou appelez la pizzeria.";
-  }
+  const { error } = await db.from("commandes").insert({
+    nom: f.nom.value, telephone: f.telephone.value, adresse: f.adresse.value,
+    articles: choix().map(p => `${p.q} ${p.nom}`).join(", "), total: total()
+  });
   b.disabled = false;
+  if (error) return $("msg").textContent = "La commande n’est pas partie. Réessayez ou appelez la pizzeria.";
+  f.reset(); menu.forEach(p => p.q = 0); afficher();
+  $("msg").textContent = "Commande envoyée. La pizzeria va vous confirmer.";
 };
+charger();
 </script>
 </body>
 </html>
